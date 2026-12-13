@@ -1,12 +1,858 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KickoffAI</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#172b3a;font:15px system-ui}aside{position:fixed;width:220px;height:100vh;background:#fff;border-right:1px solid #dde4e8;padding:28px 18px}h1{font-size:24px;letter-spacing:-1px}small{color:#64748b}nav button{display:block;width:100%;text-align:left;background:none;color:#334155;margin:6px 0}main{margin-left:220px;padding:35px;max-width:1300px}button{background:#0f766e;color:white;border:0;border-radius:6px;padding:11px 15px;cursor:pointer;font:inherit}button:hover{filter:brightness(.92)}button.secondary{background:#e5eeed;color:#0f766e}section,.card{background:white;border:1px solid #dde4e8;border-radius:9px;padding:20px;margin:14px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px}.metric{font-size:30px;font-weight:650;margin-top:8px}label{display:block;margin:12px 0 5px;font-weight:550}input,textarea,select{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:5px;font:inherit;background:white}input[type=checkbox]{width:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:11px;border-bottom:1px solid #e2e8f0}th{font-size:12px;color:#64748b}.pill{display:inline-block;background:#e5eeed;color:#0f766e;padding:5px 9px;border-radius:5px;font-size:12px}.warn{color:#a16207}pre{white-space:pre-wrap;overflow-wrap:anywhere} .chain{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.node{border:1px solid #a7c8c4;padding:10px;border-radius:6px;background:#f0f8f7}#notice{color:#a16207} @media(max-width:700px){aside{position:static;width:auto;height:auto}nav{display:flex;flex-wrap:wrap}nav button{width:auto}main{margin:0;padding:15px}section{overflow:auto}}
-</style></head><body><aside><h1>◈ KickoffAI</h1><small>AUTOMATION STUDIO</small><nav id="nav"></nav><hr><small>Standalone simulation · No real external actions</small></aside><main><small>WORKSPACE / <span id="crumb"></span></small><h1 id="heading"></h1><p id="notice" role="status"></p><div id="content"></div></main><script>
-const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let saved;try{saved=JSON.parse(localStorage.getItem('kickoff-v1'))}catch{}let state=saved?.state||{runs:{},events:{},logs:[]},signature=saved?.signature,selected=null,page='Overview',busy=false;const pages=['Overview','New Kickoff','Projects','Approvals','Executions','Testing Sandbox','Audit Logs'];$('nav').innerHTML=pages.map(p=>`<button onclick="show('${p}')">${p}</button>`).join('');
-async function call(action,payload){if(busy)return;busy=true;$('notice').textContent='Processing…';try{let res=await fetch('/api/workflow',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state:signature?state:null,signature,action,payload})});let data=await res.json();if(!res.ok)throw Error(data.error);state=data.state;signature=data.signature;localStorage.setItem('kickoff-v1',JSON.stringify({state,signature}));selected=data.selected||selected;$('notice').textContent=data.selected?'Operation recorded.':'Event safely rejected or conflicted; inspect audit logs.';render()}catch(e){$('notice').textContent=e.message}finally{busy=false}}
-function show(p){page=p;$('notice').textContent='';render()}function sample(){return {eventId:'demo-'+Date.now(),name:'Customer support automation',category:'automation',requirements:'Knowledge base, escalation and audit logging',deliverables:'Working prototype and test report',start:'2026-12-14',deadline:'2026-12-28',team:'Backend developer, QA engineer',approved:true}}
-function form(){let b=sample();return `<section><form id="brief"><div class="grid">${['eventId','name','start','deadline','team'].map(k=>`<div><label>${k}</label><input name="${k}" value="${esc(b[k])}" ${['start','deadline'].includes(k)?'type="date"':''}></div>`).join('')}<div><label>Category</label><select name="category">${['automation','software','website','analytics','marketing','general'].map(k=>`<option>${k}</option>`).join('')}</select></div></div><label>Requirements</label><textarea name="requirements">${b.requirements}</textarea><label>Deliverables</label><textarea name="deliverables">${b.deliverables}</textarea><label><input type="checkbox" name="approved" checked> Source brief approved</label><p><button>Generate execution plan</button></p></form></section>`}
-function list(rs){return `<section><table><thead><tr><th>Project</th><th>Status</th><th>Tasks</th></tr></thead><tbody>${rs.map(r=>`<tr><td><button class="secondary" onclick="openRun('${r.id}')">${esc(r.brief.name)}</button></td><td>${esc(r.status)}</td><td>${r.tasks.length}</td></tr>`).join('')||'<tr><td colspan="3">No runs yet.</td></tr>'}</tbody></table></section>`}function openRun(id){selected=id;page='Projects';render()}
-function detail(r){if(!r)return '';return `<section><span class="pill">${esc(r.status)}</span><h2>${esc(r.brief.name)}</h2><small>Run ${r.id} · Rules-only deterministic engine</small><h3>Readiness ${r.score}/100</h3><small>Prototype heuristic: timeline −25, missing team −20</small>${r.risks.map(x=>`<p class="warn">${esc(x)}</p>`).join('')}<h3>Dependency chain</h3><div class="chain">${r.tasks.map((t,i)=>`${i?'→':''}<span class="node">${esc(t.id)} ${esc(t.title)}</span>`).join('')}</div><h3>Generated tasks</h3><table><tr><th>Task / explanation</th><th>Owner</th><th>Status</th></tr>${r.tasks.map(t=>`<tr><td>${esc(t.title)}<br><small>${esc(t.reason)}</small></td><td>${esc(t.owner)}</td><td>${esc(t.status)}</td></tr>`).join('')}</table><p>${r.status==='Awaiting approval'?`<button onclick="act('approve')">Approve plan</button> <button class="secondary" onclick="act('reject')">Reject</button>`:r.status==='Approved'?`<button onclick="act('execute')">Execute mock tasks</button>`:['Failed','Partial failure'].includes(r.status)?`<button onclick="act('recover')">Recover unfinished tasks</button>`:''}</p><h3>Connector attempts</h3><pre>${esc(JSON.stringify(r.attempts,null,2))}</pre><button class="secondary" onclick="downloadData(state.runs[selected],'plan.json')">Export plan</button></section>`}function act(a){call(a,{id:selected})}function downloadData(x,name){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(x,null,2)],{type:'application/json'}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
-function render(){ $('heading').textContent=page;$('crumb').textContent=page;let rs=Object.values(state.runs),r=state.runs[selected],html='';if(page==='Overview'){html='<p>Turn approved briefs into traceable execution plans.</p><button onclick="show(\'New Kickoff\')">New kickoff</button><div class="grid">'+[['Runs',rs.length],['Completed',rs.filter(x=>x.status==='Completed').length],['Awaiting approval',rs.filter(x=>x.status==='Awaiting approval').length],['Duplicate events',state.logs.filter(x=>x.event==='Duplicate received').length]].map(([k,v])=>`<div class="card"><small>${k}</small><div class="metric">${v}</div></div>`).join('')+'</div>'+list(rs)}else if(page==='New Kickoff')html=form()+detail(r);else if(page==='Projects')html=list(rs)+detail(r);else if(page==='Approvals')html=list(rs.filter(x=>x.status==='Awaiting approval'))+detail(r);else if(page==='Executions')html=list(rs)+detail(r);else if(page==='Audit Logs')html=`<button onclick="downloadData(state.logs,'audit.json')">Export audit</button><section>${state.logs.slice().reverse().map(l=>`<p><small>${esc(l.time)}</small><br><strong>${esc(l.event)}</strong> ${esc(l.run||l.eventId||'')}</p>`).join('')||'No events yet.'}</section>`;else html=`<section><p>Exercise the real engine with synthetic inputs. Approve and execute generated plans explicitly.</p><label>Scenario</label><select id="scenario">${['normal','invalid','unapproved','duplicate','conflict','transient','permanent','partial'].map(x=>`<option>${x}</option>`).join('')}</select><p><button onclick="scenario()">Submit scenario</button></p><small>Retries are simulated immediately; recovery clears injected failure.</small></section>`+detail(r);$('content').innerHTML=html;let f=$('brief');if(f)f.onsubmit=e=>{e.preventDefault();let b=Object.fromEntries(new FormData(f));b.approved=f.approved.checked;call('submit',{brief:b})}}
-async function scenario(){let mode=$('scenario').value,b=sample();if(mode==='invalid')b.name='';if(mode==='unapproved')b.approved=false;await call('submit',{brief:b,mode});if(mode==='duplicate'||mode==='conflict'){if(mode==='conflict')b.name+=' changed';await call('submit',{brief:b,mode})}}render();
-</script></body></html>
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>KickoffAI — Enterprise Automation Suite</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#0F766E',
+                        deepTeal: '#115E59',
+                        slateHead: '#0F172A',
+                        slateBg: '#F8FAFC',
+                        slateText: '#64748B'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', system-ui, sans-serif; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    </style>
+</head>
+<body class="bg-slateBg text-slate-800 min-h-screen flex flex-col md:flex-row">
+
+    <!-- Sidebar Navigation -->
+    <aside class="w-full md:w-64 bg-white border-r border-slate-200 flex flex-col shrink-0">
+        <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+            <div>
+                <h1 class="text-xl font-bold text-slateHead flex items-center gap-2">
+                    <svg class="w-6 h-6 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path>
+                    </svg>
+                    <span>KickoffAI</span>
+                </h1>
+                <span class="text-[10px] tracking-wider text-slateText uppercase font-semibold">AUTOMATION STUDIO</span>
+            </div>
+            <button class="md:hidden border border-slate-200 text-slate-700 text-xs px-2.5 py-1 rounded font-medium hover:bg-slate-50" onclick="toggleMobileNav()">Menu</button>
+        </div>
+        <nav id="nav" class="hidden md:flex flex-col p-4 gap-1 grow"></nav>
+        <div class="p-4 border-t border-slate-100 text-[11px] text-slateText bg-slate-50">
+            <p class="font-medium mb-1">Deterministic Engine</p>
+            <p>Stand-alone sandbox execution simulation using local HMAC state authentication.</p>
+        </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 flex flex-col min-w-0">
+        <!-- Top Status Bar -->
+        <header class="bg-white border-b border-slate-200 px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+                <nav class="text-[10px] text-slateText font-medium uppercase tracking-wider mb-1">
+                    Workspace / <span id="crumb" class="text-primary">Overview</span>
+                </nav>
+                <h1 id="heading" class="text-xl font-bold text-slateHead">Overview</h1>
+            </div>
+            <div id="notice-container" class="hidden flex items-center p-3 rounded-lg border text-xs font-medium max-w-lg shadow-sm transition-all duration-300"></div>
+        </header>
+
+        <!-- Content Container -->
+        <div class="p-6 space-y-6 overflow-y-auto max-w-7xl w-full mx-auto" id="content-wrapper">
+            <div id="content"></div>
+        </div>
+    </main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[c]));
+
+let saved;
+try { saved = JSON.parse(localStorage.getItem('kickoff-v1')); } catch {}
+let state = saved?.state || { runs: {}, events: {}, logs: [] };
+let signature = saved?.signature;
+let selected = null;
+let page = 'Overview';
+let busy = false;
+
+// Search and filter state
+let filters = {
+    projectSearch: '',
+    projectStatus: 'ALL',
+    auditSearch: '',
+    auditEvent: 'ALL',
+    execSearch: '',
+    execStatus: 'ALL'
+};
+
+const pages = ['Overview', 'New Kickoff', 'Projects', 'Approvals', 'Executions', 'Testing Sandbox', 'Audit Logs'];
+
+const icons = {
+    'Overview': 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
+    'New Kickoff': 'M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z',
+    'Projects': 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01',
+    'Approvals': 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',
+    'Executions': 'M13 10V3L4 14h7v7l9-11h-7z',
+    'Testing Sandbox': 'M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z',
+    'Audit Logs': 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'
+};
+
+function renderNav() {
+    $('nav').innerHTML = pages.map(p => {
+        const active = page === p ? 'bg-teal-50 text-primary border-l-4 border-primary font-semibold' : 'text-slate-600 hover:bg-slate-50 border-l-4 border-transparent';
+        const path = icons[p] || '';
+        return `
+            <button onclick="show('${p}')" class="w-full text-left px-3 py-2.5 rounded-md flex items-center gap-3 transition-colors ${active}">
+                <svg class="w-5 h-5 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${path}"></path>
+                </svg>
+                ${p}
+            </button>
+        `;
+    }).join('');
+}
+
+function toggleMobileNav() {
+    const nav = $('nav');
+    nav.classList.toggle('hidden');
+    nav.classList.toggle('flex');
+}
+
+function showNotice(msg, type = 'info') {
+    const container = $('notice-container');
+    if (!msg) {
+        container.classList.add('hidden');
+        return;
+    }
+    container.classList.remove('hidden', 'bg-teal-50', 'text-teal-800', 'border-teal-200', 'bg-amber-50', 'text-amber-800', 'border-amber-200', 'bg-red-50', 'text-red-800', 'border-red-200');
+
+    if (type === 'success' || msg.includes('recorded') || msg.includes('successfully') || msg.includes('approved')) {
+        container.classList.add('bg-teal-50', 'text-teal-800', 'border-teal-200');
+    } else if (type === 'error' || msg.includes('failed') || msg.includes('rejected') || msg.includes('invalid') || msg.includes('conflict')) {
+        container.classList.add('bg-red-50', 'text-red-800', 'border-red-200');
+    } else {
+        container.classList.add('bg-amber-50', 'text-amber-800', 'border-amber-200');
+    }
+    container.innerHTML = `
+        <svg class="w-4 h-4 mr-2 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+        <span>${esc(msg)}</span>
+    `;
+}
+
+async function call(action, payload) {
+    if (busy) return;
+    busy = true;
+    showNotice('Processing state action...', 'info');
+    try {
+        let res = await fetch('/api/workflow', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ state: signature ? state : null, signature, action, payload })
+        });
+        let data = await res.json();
+        if (!res.ok) throw Error(data.error);
+        state = data.state;
+        signature = data.signature;
+        localStorage.setItem('kickoff-v1', JSON.stringify({ state, signature }));
+        selected = data.selected || selected;
+        showNotice('Workflow action recorded successfully.', 'success');
+        render();
+    } catch (e) {
+        showNotice(e.message, 'error');
+    } finally {
+        busy = false;
+    }
+}
+
+function show(p) {
+    page = p;
+    showNotice('');
+    render();
+}
+
+function sample() {
+    return {
+        eventId: 'demo-' + Date.now(),
+        name: 'Customer support automation',
+        category: 'automation',
+        requirements: 'Knowledge base, escalation and audit logging',
+        deliverables: 'Working prototype and test report',
+        start: '2026-12-14',
+        deadline: '2026-12-28',
+        team: 'Backend developer, QA engineer',
+        approved: true
+    };
+}
+
+function form() {
+    let b = sample();
+    return `
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+            <h2 class="text-sm font-bold text-slateHead mb-4 flex items-center gap-2">
+                <svg class="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                </svg>
+                Create New Project Brief
+            </h2>
+            <form id="brief" class="space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    ${['eventId', 'name', 'start', 'deadline', 'team'].map(k => `
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">${k === 'eventId' ? 'Event ID' : k}</label>
+                            <input name="${k}" value="${esc(b[k])}" ${['start', 'deadline'].includes(k) ? 'type="date"' : 'type="text"'}
+                                class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent bg-white">
+                        </div>
+                    `).join('')}
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Category</label>
+                        <select name="category" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent bg-white">
+                            ${['automation', 'software', 'website', 'analytics', 'marketing', 'general'].map(k => `<option value="${k}">${k}</option>`).join('')}
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Requirements</label>
+                    <textarea name="requirements" rows="2" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent">${esc(b.requirements)}</textarea>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Deliverables</label>
+                    <textarea name="deliverables" rows="2" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent">${esc(b.deliverables)}</textarea>
+                </div>
+                <div class="flex items-center gap-2.5 py-1">
+                    <input type="checkbox" name="approved" id="approved-chk" checked class="w-4 h-4 text-primary rounded border-slate-300 focus:ring-primary">
+                    <label for="approved-chk" class="text-xs text-slate-600 font-medium cursor-pointer">Mandatory Human Sponsor Approval Signed</label>
+                </div>
+                <div class="pt-3 border-t border-slate-100 flex justify-end">
+                    <button type="submit" class="bg-primary hover:bg-deepTeal text-white text-xs font-semibold px-5 py-2 rounded-lg transition-colors">
+                        Initialize Automation Plan
+                    </button>                </div>
+            </form>
+        </div>
+    `;
+}
+
+function list(rs, filterType = 'project') {
+    const searchVal = filterType === 'project' ? filters.projectSearch : filters.execSearch;
+    const statusFilter = filterType === 'project' ? filters.projectStatus : filters.execStatus;
+
+    const filtered = rs.filter(r => {
+        const nameMatch = r.brief.name.toLowerCase().includes(searchVal.toLowerCase()) || r.id.toLowerCase().includes(searchVal.toLowerCase());
+        const statusMatch = statusFilter === 'ALL' || r.status === statusFilter;
+        return nameMatch && statusMatch;
+    });
+
+    const statusOptions = ['ALL', 'Awaiting approval', 'Approved', 'Completed', 'Failed', 'Partial failure'];
+
+    return `
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-full">
+            <div class="p-4 bg-slate-50 border-b border-slate-100 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-xs font-bold text-slateHead uppercase tracking-wider">Active Projects (${filtered.length})</h3>
+                    <span class="text-[10px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-semibold">${rs.length} Total</span>
+                </div>
+                <div class="flex gap-2">
+                    <input type="text" placeholder="Search plans..." value="${esc(searchVal)}"
+                        oninput="updateListSearch(this.value, '${filterType}')"
+                        class="flex-1 px-3 py-1.5 border border-slate-200 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-primary">
+                    <select onchange="updateListStatus(this.value, '${filterType}')"
+                        class="px-2 py-1.5 border border-slate-200 rounded-md text-xs focus:outline-none bg-white">
+                        ${statusOptions.map(opt => `<option value="${opt}" ${opt === statusFilter ? 'selected' : ''}>${opt}</option>`).join('')}
+                    </select>
+                </div>
+            </div>
+            <div class="overflow-y-auto max-h-[500px]">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="border-b border-slate-200 bg-slate-50/50">
+                            <th class="p-3 text-[10px] font-semibold text-slateText uppercase tracking-wider">Name</th>
+                            <th class="p-3 text-[10px] font-semibold text-slateText uppercase tracking-wider">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        ${filtered.map(r => {
+                            const colors = {
+                                'Awaiting approval': 'bg-amber-50 text-amber-800 border-amber-200',
+                                'Approved': 'bg-blue-50 text-blue-800 border-blue-200',
+                                'Completed': 'bg-teal-50 text-teal-800 border-teal-200',
+                                'Failed': 'bg-red-50 text-red-800 border-red-200',
+                                'Partial failure': 'bg-orange-50 text-orange-800 border-orange-200'
+                            }[r.status] || 'bg-slate-100 text-slate-700';
+                            const isSelected = selected === r.id;
+                            return `
+                                <tr class="${isSelected ? 'bg-teal-50/40 font-semibold border-l-4 border-primary' : 'hover:bg-slate-50/40'} transition-colors cursor-pointer" onclick="openRun('${r.id}')">
+                                    <td class="p-3 whitespace-nowrap overflow-hidden text-ellipsis max-w-[150px]">
+                                        <div class="text-xs text-primary font-semibold truncate">${esc(r.brief.name)}</div>
+                                        <div class="text-[9px] text-slate-400 font-mono">${r.id}</div>
+                                    </td>
+                                    <td class="p-3">
+                                        <span class="px-2 py-0.5 text-[9px] font-bold rounded-full border ${colors} whitespace-nowrap">${esc(r.status)}</span>
+                                    </td>
+                                </tr>
+                            `;
+                        }).join('') || `
+                            <tr>
+                                <td colspan="2" class="p-6 text-center text-xs text-slateText">
+                                    No matching runs.
+                                </td>
+                            </tr>
+                        `}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+}
+
+function updateListSearch(val, type) {
+    if (type === 'project') filters.projectSearch = val;
+    else filters.execSearch = val;
+    render();
+}
+
+function updateListStatus(val, type) {
+    if (type === 'project') filters.projectStatus = val;
+    else filters.execStatus = val;
+    render();
+}
+
+function detail(r) {
+    if (!r) return '';
+
+    const badgeColors = {
+        'Awaiting approval': 'bg-amber-100 text-amber-800 border-amber-300',
+        'Approved': 'bg-blue-100 text-blue-800 border-blue-300',
+        'Completed': 'bg-teal-100 text-teal-800 border-teal-300',
+        'Failed': 'bg-red-100 text-red-800 border-red-300',
+        'Partial failure': 'bg-orange-100 text-orange-800 border-orange-300'
+    }[r.status] || 'bg-slate-100 text-slate-800';
+
+    const stages = [
+        { name: 'Event Ingested', desc: 'HMAC state check' },
+        { name: 'Validation Pass', desc: 'Metadata compliance' },
+        { name: 'Task Compiled', desc: 'Heuristics generator' },
+        { name: 'Human Sign-off', desc: 'Mandatory gateway' },
+        { name: 'Connector Action', desc: 'Integration push' },
+        { name: 'Audit Logged', desc: 'Finalized telemetry' }
+    ];
+
+    let activeStageIndex = 0;
+    if (r.status === 'Awaiting approval') activeStageIndex = 3;
+    else if (r.status === 'Approved') activeStageIndex = 4;
+    else if (['Completed', 'Failed', 'Partial failure'].includes(r.status)) activeStageIndex = 5;
+
+    return `
+        <div class="space-y-6">
+            <!-- Master details card -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4 mb-4 gap-2">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="px-2 py-0.5 text-xs font-semibold rounded-full border ${badgeColors}">${esc(r.status)}</span>
+                        </div>
+                        <h2 class="text-lg font-bold text-slateHead mt-2">${esc(r.brief.name)}</h2>
+                        <p class="text-[11px] text-slateText">ID: <span class="font-mono">${r.id}</span> · Standalone Verification Environment</p>
+                    </div>
+                    <div class="flex items-center gap-2.5">
+                        <div class="text-right">
+                            <div class="text-[9px] text-slateText uppercase font-bold tracking-wider">Verification Score</div>
+                            <div class="text-xl font-bold text-primary">${r.score}/100</div>
+                        </div>
+                    </div>
+                </div>
+
+                ${r.risks.length > 0 ? `
+                    <div class="p-3 bg-amber-50 rounded-lg border border-amber-100 text-amber-800 text-xs">
+                        <div class="font-bold mb-1">Operational Constraints:</div>
+                        <ul class="list-disc list-inside space-y-0.5">
+                            ${r.risks.map(x => `<li>${esc(x)}</li>`).join('')}
+                        </ul>
+                    </div>
+                ` : `
+                    <div class="p-3 bg-teal-50 text-teal-800 rounded-lg border border-teal-100 text-xs font-semibold">
+                        ✓ Heuristic parameters verification passing completely.
+                    </div>
+                `}
+            </div>
+
+            <!-- Connected Workflow Pipeline Stages -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                <h3 class="text-xs font-bold text-slateHead uppercase tracking-wider mb-4">Connected Life-Cycle Stages</h3>
+                <div class="relative flex flex-col lg:flex-row justify-between items-stretch gap-2">
+                    ${stages.map((st, idx) => {
+                        const isDone = idx <= activeStageIndex;
+                        const isCurrent = idx === activeStageIndex;
+                        const borderCol = isCurrent ? 'border-primary bg-teal-50/50 text-primary' : (isDone ? 'border-teal-300 bg-slate-50 text-teal-900' : 'border-slate-200 text-slate-400');
+                        return `
+                            <div class="p-3 rounded-lg border text-xs flex-1 flex flex-col justify-between min-h-[90px] ${borderCol} transition-colors">
+                                <div>
+                                    <span class="font-bold block text-[11px]">0${idx + 1}. ${st.name}</span>
+                                    <span class="text-[9px] text-slateText mt-1 block leading-tight">${st.desc}</span>
+                                </div>
+                                <div class="text-[9px] font-bold uppercase mt-1">
+                                    ${isDone ? '✓ Checked' : '○ Locked'}
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            </div>
+
+            <!-- Project Task List -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                <h3 class="text-xs font-bold text-slateHead uppercase tracking-wider mb-3">Synthesized Project Roadmap</h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200 bg-slate-50">
+                                <th class="p-3 text-[10px] font-semibold text-slateText uppercase">Task Detail</th>
+                                <th class="p-3 text-[10px] font-semibold text-slateText uppercase">Owner</th>
+                                <th class="p-3 text-[10px] font-semibold text-slateText uppercase">State</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-xs">
+                            ${r.tasks.map(t => `
+                                <tr>
+                                    <td class="p-3">
+                                        <div class="font-semibold text-slate-800">${esc(t.title)}</div>
+                                        <div class="text-[10px] text-slateText mt-0.5">${esc(t.reason)}</div>
+                                    </td>
+                                    <td class="p-3 font-mono text-[10px] text-slate-500 whitespace-nowrap">${esc(t.owner)}</td>
+                                    <td class="p-3 whitespace-nowrap">
+                                        <span class="px-2 py-0.5 rounded text-[9px] font-bold ${t.status === 'Completed' ? 'bg-teal-50 text-teal-800' : 'bg-slate-100 text-slate-600'}">${esc(t.status)}</span>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Actions Bar -->
+                <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex gap-2">
+                        ${r.status === 'Awaiting approval' ? `
+                            <button onclick="act('approve')" class="bg-primary hover:bg-deepTeal text-white text-xs font-bold px-4 py-2 rounded-lg transition-colors shadow-sm">
+                                Approve Plan
+                            </button>
+                            <button onclick="act('reject')" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold px-4 py-2 rounded-lg transition-colors">
+                                Reject
+                            </button>
+                        ` : r.status === 'Approved' ? `
+                            <button onclick="act('execute')" class="bg-primary hover:bg-deepTeal text-white text-xs font-bold px-4 py-2 rounded-lg transition-colors shadow-sm">
+                                Dispatch Connector Tasks
+                            </button>
+                        ` : ['Failed', 'Partial failure'].includes(r.status) ? `
+                            <button onclick="act('recover')" class="bg-primary hover:bg-deepTeal text-white text-xs font-bold px-4 py-2 rounded-lg transition-colors shadow-sm">
+                                Execute Recovery Logic
+                            </button>
+                        ` : ''}
+                    </div>
+                    <button onclick="downloadData(state.runs[selected], 'plan.json')" class="bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium px-3.5 py-1.5 rounded-lg transition-colors">
+                        Export Plan JSON
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+function render() {
+    $('heading').textContent = page;
+    $('crumb').textContent = page;
+    renderNav();
+
+    const rs = Object.values(state.runs);
+    const r = state.runs[selected];
+    let html = '';
+
+    if (page === 'Overview') {
+        // Group calculations based on real parameters
+        const totalRuns = rs.length;
+        const completed = rs.filter(x => x.status === 'Completed').length;
+        const pending = rs.filter(x => x.status === 'Awaiting approval').length;
+        const failures = rs.filter(x => ['Failed', 'Partial failure'].includes(x.status)).length;
+
+        // Draw actual SVG donut chart mapping metrics dynamically
+        const totalSegment = totalRuns || 1;
+        const completedPct = (completed / totalSegment) * 100;
+        const pendingPct = (pending / totalSegment) * 100;
+        const failedPct = (failures / totalSegment) * 100;
+
+        html = `
+            <!-- Metric Panel -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                ${[
+                    ['Total Projects Runs', totalRuns, 'bg-slate-50 text-slate-700', 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2'],
+                    ['Completed Runs', completed, 'bg-teal-50 text-teal-800', 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z'],
+                    ['Awaiting Approvals', pending, 'bg-amber-50 text-amber-800', 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'],
+                    ['Integration Faults', failures, 'bg-red-50 text-red-800', 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z']
+                ].map(([lbl, val, css, path]) => `
+                    <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm flex items-center justify-between">
+                        <div>
+                            <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">${lbl}</span>
+                            <span class="text-xl font-bold text-slateHead mt-1.5 block">${val}</span>
+                        </div>
+                        <div class="w-10 h-10 rounded-lg flex items-center justify-center ${css}">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${path}"></path>
+                            </svg>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+
+            <!-- Split statistics dashboard -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Left Side: Status distribution donut chart & active logs -->
+                <div class="space-y-6 lg:col-span-1">
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col items-center">
+                        <h4 class="text-xs font-bold text-slateHead uppercase tracking-wider w-full mb-4">Runs Status Share</h4>
+                        <div class="relative w-36 h-36 flex items-center justify-center">
+                            <!-- Simple interactive SVG circle donut charting segment lengths -->
+                            <svg class="absolute w-full h-full transform -rotate-90" viewBox="0 0 36 36">
+                                <circle cx="18" cy="18" r="15.915" fill="none" stroke="#f1f5f9" stroke-width="3.5"></circle>
+                                <circle cx="18" cy="18" r="15.915" fill="none" stroke="#0F766E"
+                                    stroke-width="3.5" stroke-dasharray="${completedPct} ${100 - completedPct}"
+                                    stroke-dashoffset="0"></circle>
+                                <circle cx="18" cy="18" r="15.915" fill="none" stroke="#F59E0B"
+                                    stroke-width="3.5" stroke-dasharray="${pendingPct} ${100 - pendingPct}"
+                                    stroke-dashoffset="-${completedPct}"></circle>
+                                <circle cx="18" cy="18" r="15.915" fill="none" stroke="#EF4444"
+                                    stroke-width="3.5" stroke-dasharray="${failedPct} ${100 - failedPct}"
+                                    stroke-dashoffset="-${completedPct + pendingPct}"></circle>
+                            </svg>
+                            <div class="text-center z-10">
+                                <span class="text-2xl font-bold text-slateHead">${totalRuns}</span>
+                                <span class="text-[9px] block text-slateText font-medium">Total Plans</span>
+                            </div>
+                        </div>
+                        <div class="w-full space-y-1.5 mt-4 text-[11px]">
+                            <div class="flex justify-between items-center"><span class="flex items-center gap-1.5 text-teal-800 font-semibold"><span class="w-2.5 h-2.5 bg-primary rounded-full"></span>Completed</span> <span>${completed}</span></div>
+                            <div class="flex justify-between items-center"><span class="flex items-center gap-1.5 text-amber-800 font-semibold"><span class="w-2.5 h-2.5 bg-amber-500 rounded-full"></span>Awaiting Approval</span> <span>${pending}</span></div>
+                            <div class="flex justify-between items-center"><span class="flex items-center gap-1.5 text-red-800 font-semibold"><span class="w-2.5 h-2.5 bg-red-500 rounded-full"></span>Failed / Fault</span> <span>${failures}</span></div>
+                        </div>
+                    </div>
+
+                    <!-- Activity Timeline -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                        <h4 class="text-xs font-bold text-slateHead uppercase tracking-wider mb-3">System Event Stream</h4>
+                        <div class="space-y-3 max-h-[220px] overflow-y-auto pr-1">
+                            ${state.logs.slice(-5).reverse().map(l => `
+                                <div class="p-2.5 bg-slate-50 border border-slate-100 rounded-lg text-[10px] space-y-1">
+                                    <div class="flex justify-between items-center">
+                                        <span class="font-bold text-primary">${esc(l.event)}</span>
+                                        <span class="text-slateText font-mono text-[8px]">${esc(l.time.split('T')[1]?.substring(0, 5) || '')}</span>
+                                    </div>
+                                    <p class="text-slate-600 font-mono truncate">${esc(l.run || l.eventId || 'System parameter')}</p>
+                                </div>
+                            `).join('') || '<p class="text-xs text-center text-slateText py-6">No registered activities yet.</p>'}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Side: Projects list overview -->
+                <div class="lg:col-span-2 flex flex-col">
+                    ${list(rs, 'project')}
+                </div>
+            </div>
+        `;
+    }
+    else if (page === 'New Kickoff') {
+        html = `
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-2">${form()}</div>
+                <div class="lg:col-span-1">
+                    <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+                        <h3 class="text-xs font-bold text-slateHead uppercase tracking-wider mb-2">Automation Scope Rules</h3>
+                        <p class="text-[11px] text-slateText leading-relaxed mb-3">Entering a new configuration triggers cryptographic signature calculations. The verification engine checks schedule dates and applies readiness score heuristics.</p>
+                        <p class="text-[11px] text-slateText leading-relaxed">Custom roadmap items are mapped based on selected engineering profiles.</p>
+                    </div>
+                    <div class="mt-4">${detail(r)}</div>
+                </div>
+            </div>
+        `;
+    }
+    else if (page === 'Projects') {
+        html = `
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-1">${list(rs, 'project')}</div>
+                <div class="lg:col-span-2">
+                    ${detail(r) || `
+                        <div class="bg-white p-12 rounded-xl border border-slate-200 text-center text-slateText text-xs shadow-sm">
+                            Select a project plan from the repository database to analyze standard metrics, connected life-cycles, and execution parameters.
+                        </div>
+                    `}
+                </div>
+            </div>
+        `;
+    }
+    else if (page === 'Approvals') {
+        html = `
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-1">${list(rs.filter(x => x.status === 'Awaiting approval'), 'project')}</div>
+                <div class="lg:col-span-2">
+                    ${detail(r) || `
+                        <div class="bg-white p-12 rounded-xl border border-slate-200 text-center text-slateText text-xs shadow-sm">
+                            Select an outstanding kickoff plan requesting a sponsor sign-off to execute manual reviews.
+                        </div>
+                    `}
+                </div>
+            </div>
+        `;
+    }
+    else if (page === 'Executions') {
+        // Build dedicated execution view
+        let runsToExecute = rs.filter(x => ['Approved', 'Completed', 'Failed', 'Partial failure'].includes(x.status));
+        let isRunning = r && ['Approved', 'Completed', 'Failed', 'Partial failure'].includes(r.status);
+
+        html = `
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-1">
+                    ${list(rs, 'exec')}
+                </div>
+                <div class="lg:col-span-2">
+                    ${isRunning ? `
+                        <div class="space-y-6">
+                            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                                <h3 class="text-xs font-bold text-slateHead uppercase tracking-wider mb-4">Dispatcher Telemetry Console</h3>
+                                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                                    ${[
+                                        ['Total Tasks', r.tasks.length, 'bg-slate-50 text-slate-700'],
+                                        ['Completed', r.tasks.filter(t => t.status === 'Completed').length, 'bg-teal-50 text-teal-800'],
+                                        ['Failed / Unfinished', r.tasks.filter(t => t.status !== 'Completed').length, 'bg-red-50 text-red-800'],
+                                        ['Total Attempts', (r.attempts || []).length, 'bg-amber-50 text-amber-800']
+                                    ].map(([lbl, count, css]) => `
+                                        <div class="p-3 rounded-lg border border-slate-100 ${css}">
+                                            <div class="text-[9px] font-bold uppercase tracking-wide">${lbl}</div>
+                                            <div class="text-lg font-bold mt-1">${count}</div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                                
+                                <div class="p-4 bg-slate-900 rounded-lg border border-slate-800 text-xs text-teal-400 font-mono shadow-inner">
+                                    <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-2 text-[10px] text-slate-500">
+                                        <span>SIMULATED CONNECTOR OUTPUT</span>
+                                        <span>STATUS: ${esc(r.status)}</span>
+                                    </div>
+                                    <div class="space-y-1.5 max-h-[250px] overflow-y-auto">
+                                        ${r.attempts && r.attempts.length > 0 ? r.attempts.map((att, idx) => `
+                                            <div class="border-b border-slate-800/50 pb-1.5 last:border-0">
+                                                <span class="text-amber-400">[Attempt #${idx + 1}]</span> 
+                                                Task: <span class="text-white">${esc(att.task)}</span>
+                                                Result: <span class="${att.ok ? 'text-teal-400' : 'text-red-400'}">${att.ok ? 'SUCCESS' : 'FAILED: ' + esc(att.error)}</span>
+                                            </div>
+                                        `).join('') : '<div>No integration connector executions initiated yet. Click "Dispatch Connector Tasks" to start.</div>'}
+                                    </div>
+                                </div>
+
+                                <div class="mt-4 flex justify-end gap-2">
+                                    ${['Failed', 'Partial failure'].includes(r.status) ? `
+                                        <button onclick="act('recover')" class="bg-primary hover:bg-deepTeal text-white text-xs font-bold px-4 py-2 rounded-lg transition-colors">
+                                            Execute Automated Recovery
+                                        </button>
+                                    ` : r.status === 'Approved' ? `
+                                        <button onclick="act('execute')" class="bg-primary hover:bg-deepTeal text-white text-xs font-bold px-4 py-2 rounded-lg transition-colors">
+                                            Dispatch Connector Tasks
+                                        </button>
+                                    ` : `
+                                        <div class="text-xs text-teal-800 font-bold px-3 py-1 bg-teal-50 border border-teal-200 rounded-md">
+                                            ✓ Connector tasks processed fully.
+                                        </div>
+                                    `}
+                                </div>
+                            </div>
+                        </div>
+                    ` : `
+                        <div class="bg-white p-12 rounded-xl border border-slate-200 text-center text-slateText text-xs shadow-sm">
+                            Select a project run to inspect detailed subtask connector attempts, execution retries, and telemetry history.
+                        </div>
+                    `}
+                </div>
+            </div>
+        `;
+    }
+    else if (page === 'Audit Logs') {
+        const filteredLogs = state.logs.filter(l => {
+            const matchesSearch = !filters.auditSearch || 
+                (l.run && l.run.toLowerCase().includes(filters.auditSearch.toLowerCase())) ||
+                (l.eventId && l.eventId.toLowerCase().includes(filters.auditSearch.toLowerCase())) ||
+                (l.event && l.event.toLowerCase().includes(filters.auditSearch.toLowerCase()));
+            const matchesEvent = filters.auditEvent === 'ALL' || l.event === filters.auditEvent;
+            return matchesSearch && matchesEvent;
+        });
+
+        const eventsSet = new Set(state.logs.map(l => l.event));
+        const uniqueEvents = ['ALL', ...Array.from(eventsSet)];
+
+        html = `
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-4 mb-4">
+                    <div>
+                        <h3 class="text-sm font-bold text-slateHead uppercase tracking-wider">System Audit Trail</h3>
+                        <p class="text-xs text-slateText mt-1">Cryptographically validated workflow operations</p>
+                    </div>
+                    <button onclick="downloadData(state.logs,'audit.json')" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold px-4 py-2 rounded-lg transition-colors shrink-0">
+                        Export Audit JSON
+                    </button>
+                </div>
+
+                <!-- Filter & Search Controls -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Search Run ID or Event</label>
+                        <input type="text" placeholder="Filter logs..." value="${esc(filters.auditSearch)}" 
+                            oninput="updateAuditSearch(this.value)"
+                            class="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-primary bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Event Type Filter</label>
+                        <select onchange="updateAuditEventFilter(this.value)"
+                            class="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none bg-white">
+                            ${uniqueEvents.map(ev => `<option value="${ev}" ${ev === filters.auditEvent ? 'selected' : ''}>${ev}</option>`).join('')}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="space-y-2.5 max-h-[500px] overflow-y-auto pr-1">
+                    ${filteredLogs.slice().reverse().map(l => `
+                        <div class="p-3 bg-slate-50 border border-slate-100 rounded-lg text-xs hover:border-slate-300 transition-all">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="px-2 py-0.5 rounded bg-slate-200 text-slate-800 font-mono font-bold text-[10px]">${esc(l.event)}</span>
+                                    <span class="text-slate-600 font-semibold font-mono text-[11px]">${esc(l.run || l.eventId || 'SYSTEM')}</span>
+                                </div>
+                                <div class="text-slateText font-mono text-[10px]">${esc(new Date(l.time).toLocaleString())}</div>
+                            </div>
+                        </div>
+                    `).join('') || '<p class="text-center text-slateText py-8 text-xs">No matching audit records.</p>'}
+                </div>
+            </div>
+        `;
+    }
+    else {
+        const scenarios = [
+            { key: 'normal', name: 'Normal Workflow', desc: 'Succeeds boundary checks and completes integration parameters fully.', expect: 'Expected Behavior: Creates an approved workflow roadmap and completes 100% of integration checks automatically.' },
+            { key: 'invalid', name: 'Invalid Input', desc: 'Fails validation check parameters on missing name schema parameters.', expect: 'Expected Behavior: Safely rejects input on schema constraints, keeping state consistency.' },
+            { key: 'unapproved', name: 'Unapproved Brief', desc: 'Checks flag project scope and blocks until mandatory human signature verification.', expect: 'Expected Behavior: Rejects automation trigger due to missing sponsor confirmation.' },
+            { key: 'duplicate', name: 'Duplicate Event', desc: 'Submits identical transaction identifier parameters twice to trigger transaction rejection.', expect: 'Expected Behavior: Safely rejects second attempt without modifying existing records.' },
+            { key: 'conflict', name: 'Conflicting Event', desc: 'Submits matching ID parameters with different details to block mismatched state transaction changes.', expect: 'Expected Behavior: Rejects conflicting payload to enforce state immutability.' },
+            { key: 'transient', name: 'Temporary Failure', desc: 'Forces integrated backend endpoints to mock temporary drop parameters.', expect: 'Expected Behavior: Triggers automated attempts retrying before successfully self-healing.' },
+            { key: 'permanent', name: 'Permanent Failure', desc: 'Forces permanent network errors to evaluate standard exception routing parameters.', expect: 'Expected Behavior: Fails after maximum attempts, changing status to Failed for administrative analysis.' },
+            { key: 'partial', name: 'Partial Failure', desc: 'Forces a single roadmap subtask to drop, requiring target manual recovery.', expect: 'Expected Behavior: Completes successful tasks and stops at failed task for targeted manual intervention.' }
+        ];
+
+        const selectedScenarioKey = $('scenario') ? $('scenario').value : 'normal';
+        const selScenario = scenarios.find(s => s.key === selectedScenarioKey) || scenarios[0];
+
+        html = `
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                <div class="border-b border-slate-100 pb-3 mb-4">
+                    <h3 class="text-sm font-bold text-slateHead uppercase tracking-wider">Scenario Testing Playground</h3>
+                    <p class="text-xs text-slateText mt-1">Dispatch pre-packaged transaction briefs to verify deterministic boundary controls</p>
+                </div>
+                
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                    ${scenarios.map(sc => {
+                        const isSel = sc.key === selectedScenarioKey;
+                        const borderCol = isSel ? 'border-primary bg-teal-50/20' : 'border-slate-200 hover:border-slate-300';
+                        return `
+                            <div class="p-3 rounded-xl border ${borderCol} cursor-pointer transition-all flex flex-col justify-between bg-white" 
+                                onclick="selectScenario('${sc.key}')">
+                                <div>
+                                    <span class="font-bold text-slateHead text-xs block mb-1">${sc.name}</span>
+                                    <span class="text-[10px] text-slateText leading-tight block">${sc.desc}</span>
+                                </div>
+                                <div class="mt-3 flex items-center justify-between">
+                                    <span class="text-[9px] text-primary uppercase font-bold tracking-wider">${sc.key}</span>
+                                    <input type="radio" name="scenario_sel" value="${sc.key}" class="text-primary focus:ring-primary" ${isSel ? 'checked' : ''}>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+                
+                <!-- Hidden control field to preserve across submissions -->
+                <input type="hidden" id="scenario" value="${esc(selectedScenarioKey)}">
+
+                <!-- Scenario Expectation Box -->
+                <div class="mt-4 p-3 bg-slate-50 border border-slate-100 rounded-lg text-xs">
+                    <span class="font-bold text-primary block mb-1">Scenario Constraints:</span>
+                    <p class="text-slate-600 font-medium">${esc(selScenario.expect)}</p>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-100 flex justify-end">
+                    <button onclick="submitScenarioBtn()" class="bg-primary hover:bg-deepTeal text-white text-xs font-bold px-6 py-2.5 rounded-lg transition-colors">
+                        Trigger Scenario Simulation
+                    </button>
+                </div>
+            </div>
+            <div id="sandbox-detail">${detail(r)}</div>
+        `;
+    }
+
+    $('content').innerHTML = html;
+
+    const f = $('brief');
+    if (f) {
+        f.onsubmit = e => {
+            e.preventDefault();
+            let b = Object.fromEntries(new FormData(f));
+            b.approved = f.approved.checked;
+            call('submit', { brief: b });
+        };
+    }
+}
+
+function selectScenario(key) {
+    const hiddenInput = $('scenario');
+    if (hiddenInput) {
+        hiddenInput.value = key;
+    }
+    render();
+}
+
+async function submitScenarioBtn() {
+    const mode = $('scenario').value;
+    const b = sample();
+    if (mode === 'invalid') b.name = '';
+    if (mode === 'unapproved') b.approved = false;
+
+    await call('submit', { brief: b, mode });
+    if (mode === 'duplicate' || mode === 'conflict') {
+        if (mode === 'conflict') b.name += ' changed';
+        await call('submit', { brief: b, mode });
+    }
+    render();
+}
+
+function updateAuditSearch(val) {
+    filters.auditSearch = val;
+    render();
+}
+
+function updateAuditEventFilter(val) {
+    filters.auditEvent = val;
+    render();
+}
+
+async function scenario() {
+    await submitScenarioBtn();
+}
+
+render();
+</script>
+</body>
+</html>
