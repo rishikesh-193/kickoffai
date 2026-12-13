@@ -469,6 +469,11 @@ function detail(r) {
     `;
 }
 
+
+function act(a) {
+    call(a, { id: selected });
+}
+
 function render() {
     $('heading').textContent = page;
     $('crumb').textContent = page;
